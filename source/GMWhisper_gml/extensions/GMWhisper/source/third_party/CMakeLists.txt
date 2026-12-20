@@ -1,0 +1,95 @@
+cmake_minimum_required(VERSION 3.19)
+
+# =============================================================================
+# third_party: whisper.cpp (MIT) with its ggml (MIT), compiled in. tools/fetch_whisper.sh downloads the pinned version; it is
+# not in the repository. whisper.cpp itself is compiled by src/engine/wh_whisper.cpp, this file builds ggml.
+#
+#  GMW_METAL   Apple's own graphics chips, used only when a game asks for WhisperDevice.Graphics
+#  Processor   AVX2 + FMA + F16C on x86-64, dot product + half precision on 64-bit ARM Android (both checked at run time:
+#              whisper_get_support), SSE4.2 on x86-64 Android, NEON on 32-bit ARM
+# =============================================================================
+set(GMW_TP "${CMAKE_CURRENT_LIST_DIR}")
+if(NOT EXISTS "${GMW_TP}/whisper/src/whisper.cpp")
+  message(FATAL_ERROR "[third_party] whisper.cpp is missing: run  bash tools/fetch_whisper.sh  first.")
+endif()
+
+enable_language(C)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Nothing of ggml is visible outside this library: a game can have another extension with its own ggml
+set(CMAKE_C_VISIBILITY_PRESET hidden)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
+
+# static, no OpenMP (an extra runtime on every platform), the same instructions on every computer
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF)
+foreach(_off GGML_NATIVE GGML_OPENMP GGML_BLAS GGML_ACCELERATE GGML_CCACHE GGML_BUILD_TESTS GGML_BUILD_EXAMPLES GGML_ALL_WARNINGS GGML_AVX512 GGML_AVX_VNNI GGML_CPU_REPACK_DISABLED)
+  set(${_off} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(_avx2 OFF)
+set(_sse42 OFF)
+set(_metal OFF)
+if(APPLE)
+  if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
+    set(_avx2 ON)
+    set(CMAKE_SYSTEM_PROCESSOR x86_64)
+  else()
+    set(CMAKE_SYSTEM_PROCESSOR arm64)
+    set(_metal ON)
+  endif()
+elseif(ANDROID)
+  if(ANDROID_ABI STREQUAL "x86_64")
+    set(_sse42 ON)
+  elseif(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+  endif()
+elseif(NOT EMSCRIPTEN)
+  set(_avx2 ON)
+endif()
+option(GMW_METAL "Metal backend" ${_metal})
+set(GGML_METAL ${GMW_METAL} CACHE BOOL "" FORCE)
+set(GGML_METAL_EMBED_LIBRARY ${GMW_METAL} CACHE BOOL "" FORCE)
+foreach(_on GGML_AVX GGML_AVX2 GGML_BMI2 GGML_FMA GGML_F16C)
+  set(${_on} ${_avx2} CACHE BOOL "" FORCE)
+endforeach()
+if(_avx2 OR _sse42)
+  set(GGML_SSE42 ON CACHE BOOL "" FORCE)
+else()
+  set(GGML_SSE42 OFF CACHE BOOL "" FORCE)
+endif()
+
+add_subdirectory(whisper/ggml EXCLUDE_FROM_ALL)
+# C is only enabled in this folder: the extension itself (C++) must not inherit "needs C11"
+# ggml's asserts hold file names: without the folders of whoever builds it
+file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}" _native_dir)
+foreach(_t ggml ggml-base ggml-cpu ggml-metal)
+  if(TARGET ${_t})
+    set_property(TARGET ${_t} PROPERTY INTERFACE_COMPILE_FEATURES cxx_std_17)
+    if(MSVC)
+      target_compile_options(${_t} PRIVATE /w "/d1trimfile:${_native_dir}")
+    else()
+      target_compile_options(${_t} PRIVATE -w -fno-common "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=GMWhisper")
+    endif()
+  endif()
+endforeach()
+if(TARGET ggml-metal)
+  # Objective-C classes have no visibility: the same name in two extensions would be one class
+  target_compile_definitions(ggml-metal PRIVATE GGMLMetalClass=GMWhisperMetalClass)
+endif()
+
+add_library(ext_third_party INTERFACE)
+target_link_libraries(ext_third_party INTERFACE ggml)
+target_include_directories(ext_third_party SYSTEM INTERFACE "${GMW_TP}/whisper/include" "${GMW_TP}/whisper/ggml/include")
+target_compile_definitions(ext_third_party INTERFACE WHISPER_VERSION="1.9.6")
+if(_avx2)
+  target_compile_definitions(ext_third_party INTERFACE GMW_NEEDS_AVX2)
+endif()
+if(GMW_METAL)
+  target_compile_definitions(ext_third_party INTERFACE GMW_METAL)
+endif()
+if(UNIX AND NOT APPLE AND NOT ANDROID)
+  target_link_options(ext_third_party INTERFACE "-Wl,--no-undefined" "-Wl,--exclude-libs,ALL" "-Wl,-Bsymbolic")
+  target_link_libraries(ext_third_party INTERFACE pthread dl m)
+elseif(ANDROID)
+  target_link_options(ext_third_party INTERFACE "-Wl,--no-undefined" "-Wl,--exclude-libs,ALL" "-Wl,-Bsymbolic")
+endif()

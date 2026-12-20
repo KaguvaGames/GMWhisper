@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMWhisper_API",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMWhisper_API",
+  "parent":{"name":"GMWhisper","path":"folders/GMWhisper.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

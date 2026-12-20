@@ -1,0 +1,1 @@
+{"timeout": 400000, "steps": [{"until": "model: tiny", "timeout": 200000}, {"wait": 3000}, {"click": [110, 203]}, {"wait": 1500}, {"click": [210, 313]}, {"wait": 25000}, {"shot": "mic"}, {"click": [210, 313]}, {"wait": 12000}, {"shot": "mic_after"}]}

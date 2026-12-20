@@ -1,0 +1,15 @@
+# downloads
+_dl/
+# build trees
+**/source/out/
+**/source/build/
+output/
+# binaries built by CMake into the extension folder
+source/GMWhisper_gml/extensions/GMWhisper/*.pdb
+source/GMWhisper_gml/extensions/GMWhisper/*.lib
+source/GMWhisper_gml/extensions/GMWhisper/*.exp
+# whisper.cpp: tools/fetch_whisper.sh
+source/GMWhisper_gml/extensions/GMWhisper/source/third_party/whisper/
+source/GMWhisper_gml/extensions/GMWhisper/source/third_party/dl/
+.DS_Store
+__pycache__/

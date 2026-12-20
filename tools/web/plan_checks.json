@@ -1,0 +1,1 @@
+{"timeout": 2400000, "steps": [{"until": "screenshot tests", "timeout": 2300000}, {"shot": "tests"}, {"until": "done RESULT", "timeout": 30000}]}

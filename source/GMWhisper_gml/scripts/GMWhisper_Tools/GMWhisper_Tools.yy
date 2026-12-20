@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMWhisper_Tools",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMWhisper_Tools",
+  "parent":{"name":"GMWhisper","path":"folders/GMWhisper.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

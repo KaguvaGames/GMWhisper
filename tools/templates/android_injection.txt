@@ -1,0 +1,3 @@
+<YYAndroidProguard>
+-keep class com.gamemaker.whisper.** { *; }
+</YYAndroidProguard>

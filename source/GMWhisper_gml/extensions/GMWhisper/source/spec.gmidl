@@ -1,0 +1,479 @@
+[gml_api]
+module GMWhisper;
+
+// GMWhisper: turns speech into text inside the game, offline, with whisper.cpp (OpenAI's Whisper models).
+//
+// 1. Load a model (a ggml .bin file) with whisper_model_load. It loads on a thread of its own.
+// 2. whisper_transcribe_buffer / whisper_transcribe_file turn a recording into text.
+// 3. whisper_live_start + whisper_live_feed listen to a microphone and give the text while the player speaks.
+// 4. With `phrases` in the options, both also say which of your voice commands it was, with a score.
+//
+// Everything that takes time runs outside the game's thread and answers through a callback. Models, jobs and live listeners are
+// numbers > 0. Functions that create one return the number or a negative WhisperStatus; the others return a WhisperStatus
+// (Ok = 0). whisper_last_error() says in words what went wrong. The script GMWhisper_Tools has helpers for microphones.
+
+// -------------------------------------------------------------------------------------------------------------------
+// Enums
+// -------------------------------------------------------------------------------------------------------------------
+
+// What a function or a callback answers
+[global, bind = typed_gml]
+enum WhisperStatus : int32
+{
+    Ok = 0,
+    InvalidHandle = -1,    // not a model, job or listener, or it was freed
+    InvalidArgument = -2,
+    FileNotFound = -3,
+    LoadFailed = -4,    // damaged, cut short, or not a ggml Whisper model
+    OutOfMemory = -5,
+    NotSupported = -6,    // this processor or platform can't do it
+    Cancelled = -7,
+    Failed = -8,    // the model stopped with an error
+    BadAudio = -9,    // no sound, too long, or a format that isn't known
+    NoVoiceModel = -10    // WhisperVad.Silero without whisper_model_load_vad
+}
+
+// The numbers of a sound in a buffer
+[global, bind = typed_gml]
+enum WhisperFormat : int32
+{
+    S16 = 0,    // buffer_s16: what GameMaker and GMMicrophone record
+    F32 = 1,    // buffer_f32, -1 to 1
+    U8 = 2    // buffer_u8, 128 is silence
+}
+
+// How to tell speech from silence
+[global, bind = typed_gml]
+enum WhisperVad : int32
+{
+    None = 0,    // everything is speech
+    Energy = 1,    // louder than the background. Costs nothing, loud noise also counts
+    Silero = 2    // a small neural network. Needs whisper_model_load_vad
+}
+
+// What runs the model
+[global, bind = typed_gml]
+enum WhisperDevice : int32
+{
+    Processor = 0,
+    Graphics = 1    // Apple's Metal. Elsewhere, or without it: the processor, see fallback_reason
+}
+
+// What a live listener tells
+[global, bind = typed_gml]
+enum WhisperEvent : int32
+{
+    SpeechStarted = 1,    // the player started to speak
+    Partial = 2,    // the text so far; it can still change
+    Final = 3,    // the player stopped: the finished text of this utterance
+    Level = 4,    // loudness, about ten times a second. Only with report_level
+    Stopped = 5    // the last event: after whisper_live_finish, whisper_live_stop or an error
+}
+
+// What a job tells while it works
+[global, bind = typed_gml]
+enum WhisperProgress : int32
+{
+    Percent = 1,
+    Segment = 2    // a finished piece of text
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Options. Every field may be left out
+// -------------------------------------------------------------------------------------------------------------------
+
+// For loading a model
+[global]
+class `[[WhisperModelOptions]]` prototype Object
+{
+    // WhisperDevice. Default: Processor
+    [field, type_hint = `int32?`]
+    property device : gmval { get; set; }
+    // Processor cores to use. Default 0: half of them, 1 to 4
+    [field, type_hint = `int32?`]
+    property threads : gmval { get; set; }
+    // Finds word times by looking at what the model listened to: better, needs more memory. Default false
+    [field, type_hint = `bool?`]
+    property exact_word_times : gmval { get; set; }
+}
+
+// For a transcription
+[global]
+class `[[WhisperOptions]]` prototype Object
+{
+    // "en", "es"... or "auto" (default) to detect it. Say it when you know it: it is safer and faster
+    [field, type_hint = `string?`]
+    property language : gmval { get; set; }
+    // English text, whatever language is spoken. Multilingual models only
+    [field, type_hint = `bool?`]
+    property translate : gmval { get; set; }
+    // Only finds the language, no text
+    [field, type_hint = `bool?`]
+    property detect_only : gmval { get; set; }
+    // Also the words with their times
+    [field, type_hint = `bool?`]
+    property words : gmval { get; set; }
+    // Text that could have come before: names and spellings to expect, or a style. At most about 200 words count
+    [field, type_hint = `string?`]
+    property prompt : gmval { get; set; }
+    // Voice commands: the result says which one fits best. At most 200, of 100 letters
+    [field, type_hint = `string[]?`]
+    property phrases : gmval { get; set; }
+    // WhisperVad: leaves out the parts without speech. Default None for recordings, Energy for a listener
+    [field, type_hint = `int32?`]
+    property vad : gmval { get; set; }
+    // 0 to 1. Higher: surer that it is speech. Default 0.5
+    [field, type_hint = `real?`]
+    property vad_threshold : gmval { get; set; }
+    // Sound shorter than 30 s: look only at its own length, several times faster and a little less exact. Default true
+    [field, type_hint = `bool?`]
+    property fast : gmval { get; set; }
+    // How many texts are followed at once: 1 (default) is fastest, 5 a little better
+    [field, type_hint = `int32?`]
+    property beam : gmval { get; set; }
+    // 0 (default): always the same text. Higher: more variation
+    [field, type_hint = `real?`]
+    property temperature : gmval { get; set; }
+    // Tries again with more variation when the text looks wrong. Default true
+    [field, type_hint = `bool?`]
+    property retry : gmval { get; set; }
+    // Keeps descriptions such as [music] or (laughs). Default false
+    [field, type_hint = `bool?`]
+    property sounds : gmval { get; set; }
+    // Longest piece, in letters (for subtitles). Default 0: the model decides
+    [field, type_hint = `int32?`]
+    property max_letters : gmval { get; set; }
+}
+
+// For a live listener: how the sound comes, when to answer, and how to transcribe
+[global]
+class `[[WhisperLiveOptions]]` prototype Object
+{
+    // 8000 to 192000. Default 16000
+    [field, type_hint = `int32?`]
+    property sample_rate : gmval { get; set; }
+    // 1 to 8. Default 1
+    [field, type_hint = `int32?`]
+    property channels : gmval { get; set; }
+    // WhisperFormat. Default S16
+    [field, type_hint = `int32?`]
+    property format : gmval { get; set; }
+    // So much silence ends an utterance. Default 600
+    [field, type_hint = `int32?`]
+    property silence_ms : gmval { get; set; }
+    // Shorter sounds are not speech. Default 120
+    [field, type_hint = `int32?`]
+    property min_speech_ms : gmval { get; set; }
+    // A longer utterance is cut into parts. 2 to 29, default 20
+    [field, type_hint = `real?`]
+    property max_speech_seconds : gmval { get; set; }
+    // Time between two Partial events. 0: none. Default 800. A slow device makes fewer
+    [field, type_hint = `int32?`]
+    property partial_ms : gmval { get; set; }
+    // Level events, for a meter. Default false
+    [field, type_hint = `bool?`]
+    property report_level : gmval { get; set; }
+    // As for whisper_transcribe_buffer. vad is how the listener finds speech (Default Energy; None: until whisper_live_finish)
+    [field, type_hint = `WhisperOptions?`]
+    property transcribe : gmval { get; set; }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Answers
+// -------------------------------------------------------------------------------------------------------------------
+
+// A model
+[global]
+class `[[WhisperModelInfo]]` prototype Object
+{
+    [field] property model : int32 { get; set; }
+    [field] property ready : bool { get; set; }
+    // WhisperStatus
+    [field] property status : int32 { get; set; }
+    [field] property error_message : string { get; set; }
+    // "tiny", "base", "small", "medium", "large"
+    [field] property model_type : string { get; set; }
+    // false: English only
+    [field] property multilingual : bool { get; set; }
+    // "q5_1", "f16"...
+    [field] property precision : string { get; set; }
+    [field] property vocabulary : int32 { get; set; }
+    // The weights in memory
+    [field] property memory_bytes : real { get; set; }
+    // WhisperDevice: what really runs it
+    [field] property device : int32 { get; set; }
+    [field] property device_name : string { get; set; }
+    // Why the graphics chip is not used although it was asked for
+    [field] property fallback_reason : string { get; set; }
+    [field] property threads : int32 { get; set; }
+    [field] property load_ms : real { get; set; }
+    // A Silero model was loaded with whisper_model_load_vad
+    [field] property has_vad : bool { get; set; }
+}
+
+// A word
+[global]
+class `[[WhisperWord]]` prototype Object
+{
+    [field] property text : string { get; set; }
+    // Seconds from the beginning of the sound
+    [field] property start : real { get; set; }
+    [field] property finish : real { get; set; }
+    // 0 to 1
+    [field] property probability : real { get; set; }
+}
+
+// A piece of text: a sentence or a part of one
+[global]
+class `[[WhisperSegment]]` prototype Object
+{
+    [field] property index : int32 { get; set; }
+    [field] property text : string { get; set; }
+    // Seconds from the beginning of the sound
+    [field] property start : real { get; set; }
+    [field] property finish : real { get; set; }
+    // 0 to 1, the mean of its words
+    [field] property probability : real { get; set; }
+    // 0 to 1: how likely there was no speech at all
+    [field] property no_speech : real { get; set; }
+    // Empty without `words` in the options
+    [field, type_hint = `WhisperWord[]`]
+    property words : gmval { get; set; }
+}
+
+// The answer of a job
+[global]
+class `[[WhisperResult]]` prototype Object
+{
+    [field] property job : int32 { get; set; }
+    // WhisperStatus
+    [field] property status : int32 { get; set; }
+    [field] property error_message : string { get; set; }
+    // The whole text
+    [field] property text : string { get; set; }
+    // The language that was used or detected
+    [field] property language : string { get; set; }
+    // 0 to 1 when it was detected, else 0
+    [field] property language_probability : real { get; set; }
+    // false: there was no speech, as far as the voice detection or the model can tell
+    [field] property speech : bool { get; set; }
+    [field, type_hint = `WhisperSegment[]`]
+    property segments : gmval { get; set; }
+    // Index in `phrases` of the best voice command, or -1
+    [field] property phrase : int32 { get; set; }
+    [field] property phrase_text : string { get; set; }
+    // 0 to 1. Below about 0.5 the player probably said something else
+    [field] property phrase_score : real { get; set; }
+    // The score of every phrase
+    [field, type_hint = `real[]`]
+    property phrase_scores : gmval { get; set; }
+    [field] property audio_seconds : real { get; set; }
+    [field] property process_ms : real { get; set; }
+}
+
+// What the callback of whisper_job_on_progress gets
+[global]
+class `[[WhisperProgressInfo]]` prototype Object
+{
+    [field] property job : int32 { get; set; }
+    // WhisperProgress
+    [field] property kind : int32 { get; set; }
+    // 0 to 1
+    [field] property progress : real { get; set; }
+    // Filled when kind is Segment
+    [field, type_hint = `WhisperSegment`]
+    property segment : gmval { get; set; }
+}
+
+// What the callback of a live listener gets
+[global]
+class `[[WhisperLiveInfo]]` prototype Object
+{
+    [field] property listener : int32 { get; set; }
+    // WhisperEvent
+    [field] property kind : int32 { get; set; }
+    // Counts up from 1 with every SpeechStarted
+    [field] property utterance : int32 { get; set; }
+    // Partial, Final: the text
+    [field] property text : string { get; set; }
+    // Level: 0 to 1
+    [field] property level : real { get; set; }
+    // Level: 0 to 1
+    [field] property speech_probability : real { get; set; }
+    // When the utterance started, in seconds since whisper_live_start
+    [field] property start : real { get; set; }
+    // Sound that still waits: grows when the device is too slow
+    [field] property delay_seconds : real { get; set; }
+    // Final: everything about it. Stopped: status and error_message
+    [field, type_hint = `WhisperResult`]
+    property result : gmval { get; set; }
+}
+
+// A phrase that looks like a text
+[global]
+class `[[WhisperMatch]]` prototype Object
+{
+    // -1: no phrases
+    [field] property index : int32 { get; set; }
+    [field] property phrase : string { get; set; }
+    // 0 to 1
+    [field] property score : real { get; set; }
+}
+
+// A language that Whisper knows
+[global]
+class `[[WhisperLanguage]]` prototype Object
+{
+    // "es"
+    [field] property code : string { get; set; }
+    // "spanish"
+    [field] property name : string { get; set; }
+}
+
+// All of them
+[global]
+class `[[WhisperLanguages]]` prototype Object
+{
+    [field, type_hint = `WhisperLanguage[]`]
+    property languages : gmval { get; set; }
+}
+
+// How much is in use
+[global]
+class `[[WhisperStats]]` prototype Object
+{
+    [field] property models : int32 { get; set; }
+    [field] property jobs : int32 { get; set; }
+    [field] property listeners : int32 { get; set; }
+}
+
+// -------------------------------------------------------------------------------------------------------------------
+// Library
+// -------------------------------------------------------------------------------------------------------------------
+
+// Version of GMWhisper
+[global, bind = typed_gml]
+function whisper_get_version() : string;
+
+// Version of whisper.cpp
+[global, bind = typed_gml]
+function whisper_get_library_version() : string;
+
+// Ok, or NotSupported when this processor is too old (x86 without AVX2, 64-bit ARM phones without dotprod and fp16)
+[global, bind = typed_gml]
+function whisper_get_support() : int32;
+
+// "", or in words why not
+[global, bind = typed_gml]
+function whisper_get_support_reason() : string;
+
+// What went wrong last, in words
+[global, bind = typed_gml]
+function whisper_last_error() : string;
+
+// The languages of the multilingual models
+[global, bind = typed_gml, type_hint = `WhisperLanguages`]
+function whisper_get_languages() : gmval;
+
+// How much is in use
+[global, bind = typed_gml, type_hint = `WhisperStats`]
+function whisper_get_stats() : gmval;
+
+// Cancels everything and frees everything. GameMaker calls it when the game ends; after it, everything can be used again
+[global, bind = typed_gml]
+function whisper_shutdown() : int32;
+
+// -------------------------------------------------------------------------------------------------------------------
+// Models
+// -------------------------------------------------------------------------------------------------------------------
+
+// Loads a model on another thread: an included file, or a full path. callback(info) gets a WhisperModelInfo when it is ready or failed.
+// Jobs and listeners can be started at once: they wait for the model
+[global, bind = typed_gml]
+function whisper_model_load(path : string, [type_hint = `WhisperModelOptions?`] options : gmval, callback : func) : int32;
+
+// The same from a buffer, for a model that was downloaded or packed. The buffer can be deleted right after the call
+[global, bind = typed_gml]
+function whisper_model_load_buffer([type_hint = buffer] model_data, offset : int32, size : int32, [type_hint = `WhisperModelOptions?`] options : gmval, callback : func) : int32;
+
+// Loads a Silero voice detection model (0.9 MB) beside a model, for WhisperVad.Silero. callback(info) gets a WhisperModelInfo
+[global, bind = typed_gml]
+function whisper_model_load_vad(model : int32, path : string, callback : func) : int32;
+
+// The same from a buffer
+[global, bind = typed_gml]
+function whisper_model_load_vad_buffer(model : int32, [type_hint = buffer] vad_data, offset : int32, size : int32, callback : func) : int32;
+
+// Frees a model. Its jobs and listeners end: each gets its last callback, with Cancelled
+[global, bind = typed_gml]
+function whisper_model_free(model : int32) : int32;
+
+// What is known about a model
+[global, bind = typed_gml, type_hint = `WhisperModelInfo`]
+function whisper_model_get_info(model : int32) : gmval;
+
+// true when the model is loaded
+[global, bind = typed_gml]
+function whisper_model_is_ready(model : int32) : bool;
+
+// -------------------------------------------------------------------------------------------------------------------
+// Recordings
+// -------------------------------------------------------------------------------------------------------------------
+
+// Turns a sound in a buffer into text. The buffer can be changed or deleted right after the call. callback(result) gets a WhisperResult,
+// exactly once. Jobs of one model run one after the other. Returns the job
+[global, bind = typed_gml]
+function whisper_transcribe_buffer(model : int32, [type_hint = buffer] sound, offset : int32, size : int32, sample_rate : int32, channels : int32, format : int32, [type_hint = `WhisperOptions?`] options : gmval, callback : func) : int32;
+
+// The same for a .wav file: 8, 16, 24, 32 bit or float, any sample rate
+[global, bind = typed_gml]
+function whisper_transcribe_file(model : int32, path : string, [type_hint = `WhisperOptions?`] options : gmval, callback : func) : int32;
+
+// To follow a long job: callback(info) gets a WhisperProgressInfo for every few percent and every finished piece of text. Call it right
+// after starting the job
+[global, bind = typed_gml]
+function whisper_job_on_progress(job : int32, callback : func) : int32;
+
+// Stops a job. Its callback comes with Cancelled
+[global, bind = typed_gml]
+function whisper_job_cancel(job : int32) : int32;
+
+// true until the job's callback was sent
+[global, bind = typed_gml]
+function whisper_job_is_active(job : int32) : bool;
+
+// -------------------------------------------------------------------------------------------------------------------
+// Live listening
+// -------------------------------------------------------------------------------------------------------------------
+
+// Starts a listener. callback(info) gets a WhisperLiveInfo for every event. Returns the listener
+[global, bind = typed_gml]
+function whisper_live_start(model : int32, [type_hint = `WhisperLiveOptions?`] options : gmval, callback : func) : int32;
+
+// Gives it the next piece of sound, of any length
+[global, bind = typed_gml]
+function whisper_live_feed(listener : int32, [type_hint = buffer] sound, offset : int32, size : int32) : int32;
+
+// Ends the utterance now (the player let go of the talk button) and goes on listening. Without speech there is no Final event
+[global, bind = typed_gml]
+function whisper_live_flush(listener : int32) : int32;
+
+// Ends the utterance, sends its Final event, then Stopped
+[global, bind = typed_gml]
+function whisper_live_finish(listener : int32) : int32;
+
+// Stops at once, without a Final event. Stopped comes with Cancelled
+[global, bind = typed_gml]
+function whisper_live_stop(listener : int32) : int32;
+
+// true until Stopped was sent
+[global, bind = typed_gml]
+function whisper_live_is_active(listener : int32) : bool;
+
+// -------------------------------------------------------------------------------------------------------------------
+// Text
+// -------------------------------------------------------------------------------------------------------------------
+
+// The phrase that looks most like a text, whatever its capitals, accents and punctuation. No model needed
+[global, bind = typed_gml, type_hint = `WhisperMatch`]
+function whisper_match_phrase(text : string, [type_hint = `string[]`] phrases : gmval) : gmval;
