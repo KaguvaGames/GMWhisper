@@ -113,3 +113,8 @@ product), and older 32-bit ones run the slower 32-bit library; iOS 15. `whisper_
 - **It invents text for noise and silence.** Use the voice detection (`vad`), see the guide.
 - One model does one thing at a time. Two need twice the memory and share the processor.
 - Building from the sources: [docs/HANDOFF.md](docs/HANDOFF.md). Tests: [docs/TESTING.md](docs/TESTING.md).
+
+## Support
+
+GMWhisper is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
