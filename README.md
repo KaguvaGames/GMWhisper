@@ -98,6 +98,9 @@ Other models and what they need: [docs/MODELS.md](docs/MODELS.md).
   under the 0.5 a game should ask for. The sentence was not judged: the test's own first window was spoiled. In a rerun the microphone gave pure
   silence for 6 minutes: iOS does that while its question is unanswered or refused, and a recording started before "Allow" stays silent after it
   (the demo's microphone test now opens it again every 5 s).
+- **iPhone 13, a computer voice played through a laptop speaker** (Windows' "Microsoft David", not a person), the user tapping "Allow": all 186 checks
+  passed. "The night lights the torch and opens the door." (1 of 9 words wrong), and "Cast a fire spill." found as the command "cast a fire spell"
+  with a score of 0.89.
 - Android gives pure silence to a microphone opened just after "Allow": see the guide. iOS gives silence until the player answers its question.
 
 **With other extensions:** GMWhisper, GMStableDiffusion and GMPiper ran in one game on Windows and macOS: it spoke a sentence, understood it, and went on
