@@ -153,6 +153,9 @@ Without that sentence iOS closes the app as soon as it records. GMWhisper itself
 Pixel 9). `WhisperMicrophone.start()` returns false on the press that asks, so the player's next press opens it in time. If your game opens the microphone
 by itself after "Allow", wait about 2 seconds, or open it again when the `Level` events stay at 0 for 1.5 seconds (the demo's microphone test does both).
 
+**iOS, before "Allow":** the first recording asks the question, and gives pure silence until the player answers. A recording started before the answer
+stays silent after "Allow" (iPhone 13): stop it and start again, for example when the `Level` events stay at 0 for 5 seconds.
+
 ## Voice commands
 
 Give a list of phrases, and the answer says which one fits best:

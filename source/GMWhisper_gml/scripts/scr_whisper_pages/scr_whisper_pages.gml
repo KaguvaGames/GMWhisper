@@ -529,6 +529,7 @@ function MicPage() constructor
     best = "";
     best_wrong = 999;
     passed = false;
+    sounded = 0;
     message = "Loading the model...";
     finished = false;
     ended = false;
@@ -546,6 +547,7 @@ function MicPage() constructor
         best = "";
         best_wrong = 999;
         passed = false;
+        sounded = 0;
         partial = "";
         ended = false;
         waited = 0;
@@ -634,10 +636,12 @@ function MicPage() constructor
         }
         // the next prompt once the text is long enough, after 60 s, or when the person stopped talking for a while
         // Android: a microphone opened while the app comes back from the permission question stays silent. Open it again
-        if (microphone != undefined && microphone.is_recording() && heard == "" && loudest <= 0 && waited > 1.5 && reopened < 3)
+        // iOS: a recording started before the player answered its question stays silent even after "Allow": open it again every 5 s
+        var _again = os_type == os_android ? (waited > 1.5 && reopened < 3) : (os_type == os_ios && waited > 5 && reopened < 12);
+        if (microphone != undefined && microphone.is_recording() && heard == "" && loudest <= 0 && _again)
         {
             reopened++;
-            demo_log("mic: pure silence for 1.5 s, opening the microphone again (" + string(reopened) + ")");
+            demo_log("mic: pure silence, opening the microphone again (" + string(reopened) + ")");
             microphone.cancel();
             listen();
             return;
@@ -649,7 +653,8 @@ function MicPage() constructor
                 + (_about >= 0 ? ", recorder " + string(_about[? "name"]) + " " + string(_about[? "sample_rate"]) + " Hz" : ", no recorder"));
             if (_about >= 0) ds_map_destroy(_about);
         }
-        if (microphone != undefined && microphone.is_recording() && (passed || waited > 60)) microphone.stop();
+        if (os_type == os_ios && loudest <= 0 && waited < 120) sounded = waited;     // iOS: the 60 s start when sound comes (after "Allow")
+        if (microphone != undefined && microphone.is_recording() && (passed || waited - sounded > 60)) microphone.stop();
         if (!ended) return;
         if (loudest <= 0) demo_log("mic: no sound came in (on an iPhone: was the microphone allowed?)");
         judge();
@@ -667,7 +672,7 @@ function MicPage() constructor
             _y = demo_text(_x, _y, _w, prompts[step].say, c_white, fnt_whisper_big) + 10;
             demo_bar(_x, _y, min(_w, 600), 22, level * 4, partial != "" ? #4CD07D : #5B6577);
             _y += 40;
-            _y = demo_text(_x, _y, _w, message + "  " + string(max(0, 60 - floor(waited))) + " s", c_ltgray);
+            _y = demo_text(_x, _y, _w, message + "  " + string(max(0, 60 - floor(waited - sounded))) + " s", c_ltgray);
             if (heard != "") _y = demo_text(_x, _y, _w, heard);
             if (partial != "") demo_text(_x, _y, _w, partial, #F2C14E);
         }

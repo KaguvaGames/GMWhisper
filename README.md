@@ -93,7 +93,12 @@ Other models and what they need: [docs/MODELS.md](docs/MODELS.md).
 - **Pixel 9:** live text came while the person spoke. "The knight lights the torch and opens the door." was heard as "The night lights the torch and
   opens the door." (1 of 9 words wrong). "Cast a fire spell" came out as "Cast a fire still", "the fire spill" and "God's a fire is built": near, but
   the command was not matched clearly. A second run was disturbed by other speech in the room. The user accepted the sentence test as passed.
-- Android gives pure silence to a microphone opened just after "Allow": see the guide.
+- **iPhone 13:** the microphone worked and live text came, but the person's English came out far from the lines: "Cast a fire spell" was heard as
+  "Guff of Fire is Bill" and "That's the first build". Whisper's command match still picked "cast a fire spell" 3 times, with scores of 0.08 to 0.32,
+  under the 0.5 a game should ask for. The sentence was not judged: the test's own first window was spoiled. In a rerun the microphone gave pure
+  silence for 6 minutes: iOS does that while its question is unanswered or refused, and a recording started before "Allow" stays silent after it
+  (the demo's microphone test now opens it again every 5 s).
+- Android gives pure silence to a microphone opened just after "Allow": see the guide. iOS gives silence until the player answers its question.
 
 **With other extensions:** GMWhisper, GMStableDiffusion and GMPiper ran in one game on Windows and macOS: it spoke a sentence, understood it, and went on
 listening while it painted. Every reading of the sentence gave the same text, before and while it painted, and all pictures came. Both ggml copies stay apart because no library shows ggml's functions. whisper.cpp's own functions (`whisper_full` and so on) can be
@@ -109,7 +114,6 @@ product), and older 32-bit ones run the slower 32-bit library; iOS 15. `whisper_
 
 - **A real microphone and a real person** on a computer or in a browser: only on the Pixel 9 (above). The other tests use recordings and computer
   voices; in the browser, Edge's fake microphone played a recording. [docs/TESTING.md](docs/TESTING.md) says what to try.
-- On the iPhone 13 the microphone delivered room sound to whisper, but nobody spoke into it yet.
 - Heat and battery on phones, and long sessions.
 - The 32-bit Android library and the x86-64 one, and an Intel Mac: built, not run.
 - GMMicrophone together with this extension: written against its documentation, not run.
