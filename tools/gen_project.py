@@ -1,7 +1,7 @@
 """Writes the .yy files of the GMWhisper demo project from what is on disk (hand-made GameMaker resources, no gm-cli):
 objects (from their event .gml files), rooms (ROOMS below), scripts, sprites (one PNG each), included files and the
 .yyp. The extension's function list belongs to extgen (patch mode); this script only adds what extgen doesn't write:
-the proxy files, the iOS frameworks and the Android injections.
+the proxy files, the iOS frameworks, the iOS microphone sentence and the Android injections.
 
     python tools/gen_project.py
 """
@@ -238,6 +238,8 @@ def gen_extension():
     ext["description"] = "Turns speech into text on the player's device, offline, with whisper.cpp"
     ext["html5Props"] = True
     ext["androidcodeinjection"] = inject("android_injection.txt")
+    # iOS closes an app that opens the microphone without this sentence (WhisperMicrophone): games change it to fit
+    ext["ioscodeinjection"] = inject("ios_injection.txt")
     ext["hasConvertedCodeInjection"] = True
     ext["iosThirdPartyFrameworkEntries"] = frameworks("GMWhisper.xcframework")
     write(path, dumps_yy(ext) + "\n")

@@ -145,8 +145,13 @@ Any other sound works in the same way: `whisper_live_feed` takes pieces of any l
 
 Partial texts cost time: the sentence is read again each time. On a slow phone turn them off.
 
-**Permission:** phones ask the player before they record. `WhisperMicrophone` asks on Android; on iOS, GameMaker needs the text for that question in
-Game Options, iOS ("Microphone usage"). Say in your game why you listen. GMWhisper itself records nothing and sends nothing anywhere.
+**Permission:** phones ask the player before they record. `WhisperMicrophone` asks on Android; on iOS the question comes by itself, with the sentence
+the extension puts into the app (`NSMicrophoneUsageDescription`, Extension > iOS > Code Injection): **change it to fit your game**, the player reads it.
+Without that sentence iOS closes the app as soon as it records. GMWhisper itself records nothing and sends nothing anywhere.
+
+**Android, just after "Allow":** a microphone opened while the app is still coming back from the permission question gives pure silence (found on a
+Pixel 9). `WhisperMicrophone.start()` returns false on the press that asks, so the player's next press opens it in time. If your game opens the microphone
+by itself after "Allow", wait about 2 seconds, or open it again when the `Level` events stay at 0 for 1.5 seconds (the demo's microphone test does both).
 
 ## Voice commands
 

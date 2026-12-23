@@ -169,7 +169,9 @@ function check(_name, _good, _detail = "")
 {
     if (_good) global.demo_passed++;
     else global.demo_failed++;
-    demo_log((_good ? "PASS " : "FAIL ") + _name + (_good || _detail == "" ? "" : ": " + string(_detail)));
+    var _line = (_good ? "PASS " : "FAIL ") + _name + (_good || _detail == "" ? "" : ": " + string(_detail));
+    demo_log(_line);
+    if (!_good) array_push(global.demo_fails, _line);
     return _good;
 }
 function check_eq(_name, _got, _want) { return check(_name, _got == _want, "got " + string(_got) + ", want " + string(_want)); }
@@ -184,6 +186,7 @@ function demo_next()
         return;
     }
     global.autotest = false;
+    for (var _i = 0; _i < array_length(global.demo_fails); _i++) demo_log("again: " + global.demo_fails[_i]);    // phone logs lose early lines
     demo_log("done RESULT=" + (global.demo_failed == 0 ? "PASS" : "FAIL") + " passed=" + string(global.demo_passed) + " failed=" + string(global.demo_failed));
     if (os_browser == browser_not_a_browser) game_end();
 }

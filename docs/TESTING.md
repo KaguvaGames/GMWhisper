@@ -4,7 +4,13 @@ The demo tests itself: start it with the environment variable `GMWHISPER_AUTOTES
 `?autotest=1` (browser). It goes through its three pages, runs about 180 checks, writes `gmwhisper_autotest_log.txt` and pictures into its save folder, and
 closes. The last line is `done RESULT=PASS` or `done RESULT=FAIL`. `GMWHISPER_AUTOTEST=pages` leaves the checks out. `checks` (`?autotest=checks`) runs only them.
 
-No test uses a microphone. All sound comes from recordings.
+The self-test uses no microphone: all sound comes from recordings.
+
+**With a person, on a real phone:** `tools/windows/wh_android.ps1 -Autotest -PhoneMic` (Android) and `PHONE_MIC=1 SKIP_LIB=1 bash tools/mac/wh_ios_build.sh`
+(iPhone) add the file `whisper/phone_mic.txt`. The app then starts silent with a microphone page: it asks for the microphone, shows two lines to say
+("The knight lights the torch and opens the door.", then the command "Cast a fire spell", up to 60 s each), logs what it heard and every whisper event,
+and then runs the self-test. Each utterance is judged on its own: the sentence passes with at most 3 of 9 words wrong, the command when the result's
+`phrase` is it with `phrase_score` over 0.5. Nothing is recorded or kept; only the texts go into the log.
 
 | Group | Checks |
 |---|---|

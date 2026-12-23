@@ -504,3 +504,174 @@ function TestPage() constructor
     };
     static destroy = function() { if (checks != undefined) checks.destroy(); };
 }
+
+/// Real phones only (the test builds for a person add the file whisper/phone_mic.txt): before the self-test, a person says two
+/// things into the microphone. Nothing is recorded or kept: only the texts go into the log
+function MicPage() constructor
+{
+    static prompts = [
+        { say: "The knight lights the torch and opens the door.", command: -1 },
+        { say: "Cast a fire spell", command: 5 }
+    ];
+    static commands = ["turn left", "turn right", "jump", "attack", "open the door", "cast a fire spell", "go back"];
+    step = -1;          // -1 waits for the model and the microphone, then the prompts, then the end
+    asked = false;
+    allowed = false;
+    waited = 0;         // seconds in the current state
+    microphone = undefined;
+    level = 0;
+    loudest = 0;
+    likeliest = 0;      // the voice model's highest "this is speech" so far
+    granted = -1;       // seconds since the microphone was allowed: Android gives pure silence to a microphone opened at once
+    reopened = 0;
+    partial = "";
+    heard = "";
+    best = "";
+    best_wrong = 999;
+    passed = false;
+    message = "Loading the model...";
+    finished = false;
+    ended = false;
+
+    static listen = function()
+    {
+        var _o = new WhisperLiveOptions();
+        _o.report_level = true;
+        _o.partial_ms = 700;
+        _o.transcribe = new WhisperOptions();
+        _o.transcribe.language = "en";
+        _o.transcribe.vad = WhisperVad.Silero;
+        if (prompts[step].command >= 0) _o.transcribe.phrases = commands;
+        heard = "";
+        best = "";
+        best_wrong = 999;
+        passed = false;
+        partial = "";
+        ended = false;
+        waited = 0;
+        loudest = 0;
+        microphone = new WhisperMicrophone(global.demo_model, _o, method(self, on_event));
+        global.microphone = microphone;
+        if (!microphone.start())
+        {
+            check("the microphone starts", false, microphone.problem);
+            finish();
+            return;
+        }
+        message = "Listening...";
+        demo_log("mic: say \"" + prompts[step].say + "\"");
+    };
+    static on_event = function(_e)
+    {
+        if (microphone == undefined || _e.listener != microphone.listener) return;     // an older listener's last event
+        if (_e.kind != WhisperEvent.Level) demo_log("mic event " + string(_e.kind) + (_e.kind == WhisperEvent.Stopped ? ", status " + string(_e.result.status) + " " + string(_e.result.error_message) : "") + (_e.kind == WhisperEvent.Partial ? ": " + _e.text : ""));
+        switch (_e.kind)
+        {
+            case WhisperEvent.Level: level = _e.level; loudest = max(loudest, _e.level); likeliest = max(likeliest, _e.speech_probability); break;
+            case WhisperEvent.Partial: partial = _e.text; break;
+            case WhisperEvent.Final:
+                partial = "";
+                if (_e.text == "") break;
+                heard = string_trim(heard + " " + _e.text);
+                // each utterance is judged on its own: the best one counts, as a game reacts to one utterance
+                var _p = prompts[step], _wrong = check_errors(_p.say, _e.text);
+                if (_p.command < 0) passed = passed || _wrong <= 3;
+                else passed = passed || (_e.result.phrase == _p.command && _e.result.phrase_score > 0.5);   // the guide's rule for commands
+                if (_wrong < best_wrong) { best_wrong = _wrong; best = _e.text; }
+                demo_log("mic heard: " + _e.text + " (" + string(_wrong) + " words wrong" + (_p.command >= 0 ? ", phrase " + string(_e.result.phrase) + " score " + string_format(_e.result.phrase_score, 1, 2) : "") + ", " + string_format(_e.result.audio_seconds, 1, 1) + " s of speech, read in " + string_format(_e.result.process_ms / 1000, 1, 2) + " s)");
+                break;
+            case WhisperEvent.Stopped: ended = true; break;
+        }
+    };
+    static judge = function()
+    {
+        var _p = prompts[step];
+        demo_log("mic result: best \"" + best + "\", " + string(best_wrong) + " of " + string(array_length(check_words(_p.say))) + " words wrong; all: \"" + heard + "\"");
+        if (_p.command < 0) check("a person's sentence through the microphone (one utterance, at most 3 of 9 words wrong)", passed, heard);
+        else check("a person's command through the microphone (phrase found with a score over 0.5)", passed, heard);
+    };
+    static finish = function()
+    {
+        if (finished) return;
+        finished = true;
+        if (microphone != undefined) microphone.cancel();
+        global.microphone = undefined;
+        demo_log("mic: loudest level " + string_format(loudest, 1, 3));
+        global.demo_go = 0;     // then the self-test, as always
+    };
+    static update = function()
+    {
+        if (finished) return;
+        waited += delta_time / 1000000;
+        if (step == -1)
+        {
+            if (!whisper_model_is_ready(global.demo_model) || !global.demo_voice_model) return;
+            if (os_type == os_android && os_check_permission("android.permission.RECORD_AUDIO") != os_permission_granted)
+            {
+                if (!asked)
+                {
+                    asked = true;
+                    waited = 0;
+                    message = "Please allow the microphone.";
+                    demo_log("mic: asking for the microphone");
+                    os_request_permission("android.permission.RECORD_AUDIO");
+                }
+                if (waited < 120) return;
+                check("the person allowed the microphone", false, "not allowed after 2 minutes, or \"Don't allow\"");
+                finish();
+                return;
+            }
+            if (granted < 0)
+            {
+                check("the person allowed the microphone", true);
+                granted = 0;
+            }
+            granted += delta_time / 1000000;
+            if (granted < 2) return;
+            step = 0;
+            listen();
+            return;
+        }
+        // the next prompt once the text is long enough, after 60 s, or when the person stopped talking for a while
+        // Android: a microphone opened while the app comes back from the permission question stays silent. Open it again
+        if (microphone != undefined && microphone.is_recording() && heard == "" && loudest <= 0 && waited > 1.5 && reopened < 3)
+        {
+            reopened++;
+            demo_log("mic: pure silence for 1.5 s, opening the microphone again (" + string(reopened) + ")");
+            microphone.cancel();
+            listen();
+            return;
+        }
+        if (floor(waited / 5) != floor((waited - delta_time / 1000000) / 5) || (waited >= 1 && waited - delta_time / 1000000 < 1))
+        {
+            var _about = audio_get_recorder_count() > 0 ? audio_get_recorder_info(0) : -1;
+            demo_log("mic " + string(floor(waited)) + " s: " + string(global.mic_events) + " recording events, " + string(global.mic_bytes) + " bytes, sound level now " + string_format(level, 1, 2) + ", loudest " + string_format(loudest, 1, 2) + " (0.2 = -50 dB, 1 = -10 dB), speech up to " + string_format(likeliest, 1, 2)
+                + (_about >= 0 ? ", recorder " + string(_about[? "name"]) + " " + string(_about[? "sample_rate"]) + " Hz" : ", no recorder"));
+            if (_about >= 0) ds_map_destroy(_about);
+        }
+        if (microphone != undefined && microphone.is_recording() && (passed || waited > 60)) microphone.stop();
+        if (!ended) return;
+        if (loudest <= 0) demo_log("mic: no sound came in (on an iPhone: was the microphone allowed?)");
+        judge();
+        step++;
+        if (step >= array_length(prompts)) finish();
+        else listen();
+    };
+    static draw = function(_x, _y, _w, _h)
+    {
+        demo_text(_x, _y, _w, "Microphone test for a person", c_ltgray);
+        _y += 50;
+        if (step >= 0 && step < array_length(prompts))
+        {
+            _y = demo_text(_x, _y, _w, "Say out loud:", c_ltgray);
+            _y = demo_text(_x, _y, _w, prompts[step].say, c_white, fnt_whisper_big) + 10;
+            demo_bar(_x, _y, min(_w, 600), 22, level * 4, partial != "" ? #4CD07D : #5B6577);
+            _y += 40;
+            _y = demo_text(_x, _y, _w, message + "  " + string(max(0, 60 - floor(waited))) + " s", c_ltgray);
+            if (heard != "") _y = demo_text(_x, _y, _w, heard);
+            if (partial != "") demo_text(_x, _y, _w, partial, #F2C14E);
+        }
+        else demo_text(_x, _y, _w, message, c_yellow);
+    };
+    static destroy = function() { finish(); };
+}

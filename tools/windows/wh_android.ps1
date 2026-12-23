@@ -1,6 +1,7 @@
-param([string]$Out = "D:\gmwhisper_work\android", [switch]$Autotest, [int]$Jobs = 4)
+param([string]$Out = "D:\gmwhisper_work\android", [switch]$Autotest, [switch]$PhoneMic, [int]$Jobs = 4)
 # Builds the GMWhisper demo APK on this laptop, from a COPY of the project (never the repo folder).
 #   powershell -ExecutionPolicy Bypass -File tools\windows\wh_android.ps1
+# -PhoneMic (with -Autotest): for a real phone and a person, see tools/phone_mic.py. The APK is then called gmwhisper-phonemic-...
 # -Autotest: the app runs its autotest by itself when it opens and then closes (Android has no environment variables);
 #   the APK is then called gmwhisper-autotest-... Results: adb logcat, lines with GMWhisper.
 # Output: <Out>\gmwhisper-demo-debugkey-<yyyyMMdd-HHmm>-<commit>.apk, a release build signed with Android's
@@ -35,6 +36,13 @@ if ($Autotest)
     $n = $t.Replace('os_get_config() == "Autotest"', 'true')
     if ($n -eq $t) { throw "the autotest switch is not in $create any more" }
     [IO.File]::WriteAllText($create, $n)
+}
+if ($PhoneMic)
+{
+    if (-not $Autotest) { throw "-PhoneMic needs -Autotest" }
+    $kind = "phonemic"
+    python "$repo\tools\phone_mic.py" $src
+    if ($LASTEXITCODE -ne 0) { throw "phone_mic.py failed" }
 }
 $pkg = "com.kaguva.gmwhisper"
 

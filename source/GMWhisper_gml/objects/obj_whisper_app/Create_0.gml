@@ -2,6 +2,7 @@
 global.demo_lines = [];
 global.demo_passed = 0;
 global.demo_failed = 0;
+global.demo_fails = [];
 global.demo_hold = 0;       // a browser is being photographed until then
 global.demo_reading = [];
 global.demo_go = -1;
@@ -46,4 +47,15 @@ global.demo_pages = [
 global.demo_page = environment_get_variable("GMWHISPER_AUTOTEST") == "checks" ? 3 : 0;
 for (var _i = 0; _i <= parameter_count(); _i++) if (string_pos("autotest=checks", parameter_string(_i)) > 0) global.demo_page = 3;
 page = global.demo_pages[global.demo_page].make();
+// a build for a real phone and a person (the test scripts add this file): silent, and the microphone first
+global.autotest_mic = global.autotest && file_exists("whisper/phone_mic.txt");
+global.mic_events = 0;
+global.mic_bytes = 0;
+
+if (global.autotest_mic)
+{
+    audio_master_gain(0);
+    page.destroy();
+    page = new MicPage();
+}
 page_time = 0;

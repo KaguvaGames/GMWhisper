@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds GMWhisper.xcframework and links the whole demo app with it, without signing:
 #     bash tools/mac/wh_ios_build.sh [work folder] [iphoneos|iphonesimulator]
+# SKIP_LIB=1 uses the xcframework zip in the extension folder; PHONE_MIC=1 starts with the microphone page (a real phone)
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${1:-/tmp/gmx_gmwhisper_ios}"
@@ -18,6 +19,12 @@ echo "== igor ($(basename "$RT"))"
 # build a copy of the project, never the repo folder (Igor writes beside it)
 cp -R "$ROOT/source/GMWhisper_gml/." "$WORK/proj/"
 rm -rf "$WORK/proj/extensions/GMWhisper/source/out"
+# PHONE_MIC=1: a build for a real phone and a person (as tools/phone_mic.py, which needs Python): the microphone page first
+if [ -n "${PHONE_MIC:-}" ]; then
+    echo "A person tries the microphone before the self-test." > "$WORK/proj/datafiles/whisper/phone_mic.txt"
+    perl -0pi -e 's/(  "IncludedFiles":\[\n)/$1    {"\$GMIncludedFile":"","%Name":"phone_mic.txt","CopyToMask":-1,"filePath":"datafiles\/whisper","name":"phone_mic.txt","resourceType":"GMIncludedFile","resourceVersion":"2.0",},\n/' "$WORK/proj/GMWhisper.yyp"
+    grep -q phone_mic.txt "$WORK/proj/GMWhisper.yyp" || { echo "PHONE_MIC: no IncludedFiles list"; exit 1; }
+fi
 (cd "$WORK" && "$IGOR" -j=8 "--project=$WORK/proj/GMWhisper.yyp" --config=Default "--rp=$RT" "--uf=$UF" \
     "--cache=$WORK/cache" "--temp=$WORK/temp" "--of=$WORK/bin/game.ios" "--tf=$WORK/bin/GMWhisper.ipa" -r=VM -- ios Package \
     > "$OUT/igor.log" 2>&1)

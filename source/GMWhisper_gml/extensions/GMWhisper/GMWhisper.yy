@@ -577,7 +577,7 @@
   "installdir":"",
   "iosCocoaPodDependencies":"",
   "iosCocoaPods":"",
-  "ioscodeinjection":"",
+  "ioscodeinjection":"<YYIosPlist><key>NSMicrophoneUsageDescription</key><string>Your speech becomes text on this device. Nothing is recorded or sent.</string></YYIosPlist>",
   "iosdelegatename":"",
   "iosplistinject":"",
   "iosProps":true,

@@ -73,7 +73,7 @@ to take.
 
 ## Status
 
-Tested on 2026-12-19 and 20 with GameMaker runtime 2024.14.4.268 and the demo's self-test.
+Tested on 2026-12-19 and 20 (real phones on 2026-12-22) with GameMaker runtime 2024.14.4.268 and the demo's self-test.
 
 | Platform | Tested on | Checks passed / failed | tiny q5_1: seconds for one second of sound |
 |---|---|---|---|
@@ -82,10 +82,18 @@ Tested on 2026-12-19 and 20 with GameMaker runtime 2024.14.4.268 and the demo's 
 | Linux x64 | Ubuntu 24.04 in a virtual machine | 183 / 0 | 0.28, 2 threads |
 | Android arm64 | Android 15 emulator on the Mac mini | 183 / 0 | 0.10 to 0.16, 2 threads |
 | iOS | iOS 27 simulator on the Mac mini | 183 / 0 | the simulator says nothing about a phone |
+| iOS, real phone | iPhone 13 | 183 / 0 | 0.12, 3 threads |
+| Android, real phone | Pixel 9 | 183 / 0 | 0.14, 4 threads |
 | HTML5, one thread (any page) | Edge on the Windows PC | 178 / 0 | 0.88 |
 | HTML5, with threads (page with COOP and COEP headers) | Edge on the Windows PC | 178 / 0 | 0.30, 4 threads |
 
 Other models and what they need: [docs/MODELS.md](docs/MODELS.md).
+
+**A person and a real microphone** (2026-12-22, the tiny model, a non-native English speaker, see [docs/TESTING.md](docs/TESTING.md)):
+- **Pixel 9:** live text came while the person spoke. "The knight lights the torch and opens the door." was heard as "The night lights the torch and
+  opens the door." (1 of 9 words wrong). "Cast a fire spell" came out as "Cast a fire still", "the fire spill" and "God's a fire is built": near, but
+  the command was not matched clearly. A second run was disturbed by other speech in the room. The user accepted the sentence test as passed.
+- Android gives pure silence to a microphone opened just after "Allow": see the guide.
 
 **With other extensions:** GMWhisper, GMStableDiffusion and GMPiper ran in one game on Windows and macOS: it spoke a sentence, understood it, and went on
 listening while it painted. Every reading of the sentence gave the same text, before and while it painted, and all pictures came. Both ggml copies stay apart because no library shows ggml's functions. whisper.cpp's own functions (`whisper_full` and so on) can be
@@ -99,9 +107,10 @@ product), and older 32-bit ones run the slower 32-bit library; iOS 15. `whisper_
 
 ## Not tried
 
-- **A real microphone and a real person,** on any platform. The tests use recordings and computer voices; in the browser, Edge's fake microphone played a
-  recording. [docs/TESTING.md](docs/TESTING.md) says what to try.
-- **A real phone.** Speed, heat and battery there are unknown. The iPhone app is built and signed, not run.
+- **A real microphone and a real person** on a computer or in a browser: only on the Pixel 9 (above). The other tests use recordings and computer
+  voices; in the browser, Edge's fake microphone played a recording. [docs/TESTING.md](docs/TESTING.md) says what to try.
+- On the iPhone 13 the microphone delivered room sound to whisper, but nobody spoke into it yet.
+- Heat and battery on phones, and long sessions.
 - The 32-bit Android library and the x86-64 one, and an Intel Mac: built, not run.
 - GMMicrophone together with this extension: written against its documentation, not run.
 - Safari and Firefox. Children, accents, far-away speakers, more than two languages with numbers.
