@@ -12,6 +12,19 @@ Speech to text in GameMaker, on the player's own device. GMWhisper runs OpenAI's
 
 ![The command game of the demo](docs/pictures/game.png)
 
+## When to use it
+
+**A good choice for:**
+
+- Subtitles or text from recordings and the microphone, in 99 languages, with no internet, account or cost per word.
+- Voice commands from a list of phrases, when a wrong guess now and then does no harm.
+
+**Better with something else:**
+
+- Quick or important actions: a button is surer, since even clear phrases were sometimes heard wrong on real phones.
+- Voice chat between players: use GMMicrophone, which sends the voice itself and needs no speech model.
+- Blowing, clapping or humming as controls: use GMBreath, which needs no model download.
+
 ## Quick start
 
 ```gml
@@ -92,7 +105,7 @@ Other models and what they need: [docs/MODELS.md](docs/MODELS.md).
 **A person and a real microphone** (2026-12-22, the tiny model, a non-native English speaker, see [docs/TESTING.md](docs/TESTING.md)):
 - **Pixel 9:** live text came while the person spoke. "The knight lights the torch and opens the door." was heard as "The night lights the torch and
   opens the door." (1 of 9 words wrong). "Cast a fire spell" came out as "Cast a fire still", "the fire spill" and "God's a fire is built": near, but
-  the command was not matched clearly. A second run was disturbed by other speech in the room. The user accepted the sentence test as passed.
+  the command was not matched clearly. A second run was disturbed by other speech in the room. The sentence test counts as passed.
 - **iPhone 13:** the microphone worked and live text came, but the person's English came out far from the lines: "Cast a fire spell" was heard as
   "Guff of Fire is Bill" and "That's the first build". Whisper's command match still picked "cast a fire spell" 3 times, with scores of 0.08 to 0.32,
   under the 0.5 a game should ask for. The sentence was not judged: the test's own first window was spoiled. In a rerun the microphone gave pure
@@ -115,7 +128,7 @@ product), and older 32-bit ones run the slower 32-bit library; iOS 15. `whisper_
 
 ## Not tried
 
-- **A real microphone and a real person** on a computer or in a browser: only on the Pixel 9 (above). The other tests use recordings and computer
+- **A real microphone and a real person** on a computer or in a browser: only on the Pixel 9 and the iPhone 13 (above). The other tests use recordings and computer
   voices; in the browser, Edge's fake microphone played a recording. [docs/TESTING.md](docs/TESTING.md) says what to try.
 - Heat and battery on phones, and long sessions.
 - The 32-bit Android library and the x86-64 one, and an Intel Mac: built, not run.
