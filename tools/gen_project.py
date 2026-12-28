@@ -183,6 +183,22 @@ def gen_scripts():
     return names
 
 
+def gen_shaders():
+    names = []
+    for s in sorted(os.listdir(os.path.join(G, "shaders"))):
+        write(os.path.join(G, "shaders", s, s + ".yy"), '''{
+  "$GMShader":"",
+  "%%Name":"%s",
+  "name":"%s",
+  "parent":{"name":"Scripts","path":"folders/Demo/Scripts.yy",},
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}''' % (s, s))
+        names.append(s)
+    return names
+
+
 def guid(*parts):
     return str(uuid.uuid5(uuid.NAMESPACE_URL, "GMWhisper/" + "/".join(parts)))
 
@@ -265,6 +281,7 @@ def main():
     nfun = gen_extension()
     res = [("ExtensionCore", "extensions/ExtensionCore/ExtensionCore.yy"), ("GMWhisper", "extensions/GMWhisper/GMWhisper.yy")]
     res += [(s, "scripts/%s/%s.yy" % (s, s)) for s in scripts]
+    res += [(s, "shaders/%s/%s.yy" % (s, s)) for s in gen_shaders()]
     res += [(s, "sprites/%s/%s.yy" % (s, s)) for s in sprites]
     res += [(f, "fonts/%s/%s.yy" % (f, f)) for f in sorted(os.listdir(os.path.join(G, "fonts")))]  # tools/make_fonts.py
     res += [(o, "objects/%s/%s.yy" % (o, o)) for o in objs]

@@ -75,10 +75,10 @@ function DemoSound(_name) constructor
         playing = false;
     };
     /// Every frame: gives the listener what was heard since the last one. True when all of it was sent
-    static feed = function(_listener)
+    static feed = function(_listener, _seconds = min(delta_time / 1000000, 0.1))
     {
         if (!playing) return true;
-        time += min(delta_time / 1000000, 0.1);
+        time += _seconds;
         var _to = min(floor(time * rate), samples);
         if (_to > sent && _listener >= 0) whisper_live_feed(_listener, pcm, sent * 2, (_to - sent) * 2);
         sent = _to;

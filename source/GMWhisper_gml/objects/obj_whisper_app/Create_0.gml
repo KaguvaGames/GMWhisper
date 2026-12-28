@@ -18,6 +18,7 @@ for (var _i = 0; _i <= parameter_count(); _i++)
     if (string_pos("autotest", parameter_string(_i)) > 0) global.autotest = true;
     if (string_pos("autotest=pages", parameter_string(_i)) > 0) global.autotest_pages = true;
 }
+global.demo_show = environment_get_variable("GMWHISPER_SHOW") != "";    // makes the film of the page "Game"
 exception_unhandled_handler(function(_e)
 {
     demo_log("GML ERROR " + string(_e[$ "longMessage"]) + " " + string(_e));
@@ -46,6 +47,7 @@ global.demo_pages = [
 // only the self-test, without the other pages: for slow browsers
 global.demo_page = environment_get_variable("GMWHISPER_AUTOTEST") == "checks" ? 3 : 0;
 for (var _i = 0; _i <= parameter_count(); _i++) if (string_pos("autotest=checks", parameter_string(_i)) > 0) global.demo_page = 3;
+if (global.demo_show) global.demo_page = 1;
 page = global.demo_pages[global.demo_page].make();
 // a build for a real phone and a person (the test scripts add this file): silent, and the microphone first
 global.autotest_mic = global.autotest && file_exists("whisper/phone_mic.txt");

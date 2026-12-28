@@ -2,6 +2,7 @@ draw_clear(#14171D);
 draw_set_font(fnt_whisper);
 draw_set_halign(fa_left);
 draw_set_valign(fa_top);
+if (global.demo_show) { page.draw(0, 0, global.gui_w, global.gui_h); return; }
 var _n = array_length(global.demo_pages), _w = (global.gui_w - 20) / _n;
 for (var _i = 0; _i < _n; _i++)
     if (demo_button(10 + _i * _w + 4, 10, _w - 8, 64, global.demo_pages[_i].title, _i == global.demo_page)) global.demo_go = _i;

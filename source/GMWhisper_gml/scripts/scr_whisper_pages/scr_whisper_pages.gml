@@ -151,50 +151,51 @@ function GamePage() constructor
     // what can be said, and what the knight does
     static commands = ["turn left", "turn right", "jump", "attack", "open the door", "cast a fire spell", "go back"];
     place = 1;          // 0 the torch, 1 the middle, 2 the door
-    facing = 1;
-    x_now = 1;
-    jump = 0;
-    swing = 0;
-    fire = 0;
-    slime = 1;          // how alive it is
-    lit = false;
-    door = 0;
+    knight = new Knight();
     won = false;
     said = "";
+    took = 0;           // how long the model needed for the last words, in ms
     scores = [];
+    best = -1;
     message = "Three tasks: light the torch at the left, beat the slime, open the door at the right.";
     microphone = undefined;
     listener = -1;
     down = false;
     level = 0;
-    // the recordings play the game in the autotest
+    levels = array_create(64, 0);
+    // the recordings play the game in the autotest and in the film
     bot = ["turn_left", "cast_a_fire_spell", "go_back", "attack", "turn_right", "jump", "open_the_door"];
     bot_sounds = [];
     bot_at = 0;
     bot_wait = 0;
-    if (global.autotest) for (var _i = 0; _i < array_length(bot); _i++) array_push(bot_sounds, new DemoSound(bot[_i]));
+    if (global.autotest || global.demo_show) for (var _i = 0; _i < array_length(bot); _i++) array_push(bot_sounds, new DemoSound(bot[_i]));
     ended = 0;
+    picture = 0;        // of the film
+    keep = false;
+    pause = 1.6;
+    diary = "";
 
     static obey = function(_command)
     {
+        var _lit = knight.burns || (knight.casting > 0 && place == 0), _slime = knight.slime > 0.5 && !knight.hit;
         switch (_command)
         {
-            case 0: facing = -1; place = 0; break;
-            case 1: facing = 1; place = 2; break;
-            case 6: place = 1; facing = 1; break;
-            case 2: jump = 1; break;
+            case 0: place = 0; knight.go(0, -1); break;
+            case 1: place = 2; knight.go(2, 1); break;
+            case 6: place = 1; knight.go(1, 1); break;
+            case 2: knight.hop(); break;
             case 3:
-                swing = 1;
-                if (place == 1 && slime > 0) { slime = 0; message = "The slime is gone!"; }
+                knight.strike();
+                if (place == 1 && _slime) message = "The slime is gone!";
                 break;
             case 5:
-                fire = 1;
-                if (place == 0) { lit = true; message = "The torch burns!"; }
+                knight.magic();
+                if (place == 0) message = "The torch burns!";
                 break;
             case 4:
                 if (place != 2) message = "The door is at the right.";
-                else if (!lit || slime > 0) message = "The door stays shut: " + (lit ? "the slime holds it" : "it is too dark to see the lock") + ".";
-                else { won = true; message = "The door opens. Well said!"; }
+                else if (!_lit || _slime) message = "The door stays shut: " + (_lit ? "the slime holds it" : "it is too dark to see the lock") + ".";
+                else { won = true; knight.open_door(); message = "The door opens. Well said!"; }
                 break;
         }
     };
@@ -205,9 +206,11 @@ function GamePage() constructor
         if (_e.kind != WhisperEvent.Final) return;
         var _r = _e.result;
         said = _r.text;
+        took = _r.process_ms;
         scores = _r.phrase_scores;
         // above 0.5 it is sure, below 0.2 it was something else. Between them a game can ask again
-        if (_r.phrase >= 0 && _r.phrase_score >= 0.25) obey(_r.phrase);
+        best = _r.phrase_score >= 0.25 ? _r.phrase : -1;
+        if (best >= 0) obey(best);
         else message = "The knight doesn't understand.";
         if (global.autotest) check("Game page: " + bot[bot_at], _r.phrase >= 0 && commands[_r.phrase] == string_replace_all(bot[bot_at], "_", " "), _r.text + " " + string(_r.phrase_scores));
     };
@@ -224,14 +227,14 @@ function GamePage() constructor
         _o.transcribe.vad = global.demo_voice_model ? WhisperVad.Silero : WhisperVad.Energy;
         return _o;
     };
+    static listens = function() { return (microphone != undefined && microphone.is_recording()) || (bot_at < array_length(bot_sounds) && bot_sounds[bot_at].playing); };
     static update = function()
     {
-        var _t = delta_time / 1000000;
-        x_now = lerp(x_now, place, 1 - power(0.01, _t));
-        jump = max(0, jump - _t * 1.6);
-        swing = max(0, swing - _t * 2);
-        fire = max(0, fire - _t * 1.2);
-        if (won) door = min(1, door + _t);
+        if (global.demo_show) { film(); return; }
+        var _t = min(delta_time / 1000000, 0.1);
+        knight.update(_t, listens());
+        knight.heard_sounds = [];
+        remember(_t);
         if (down && !mouse_check_button(mb_left))
         {
             down = false;
@@ -246,20 +249,25 @@ function GamePage() constructor
             return;
         }
         if (listener >= 0 && whisper_live_is_active(listener)) return;
-        if (listener >= 0 && bot_wait > 0) return;
+        if (listener >= 0 && (bot_wait > 0 || !knight.still())) return;
         if (listener >= 0)
         {
             listener = -1;
             bot_at++;
-            if (bot_at == 2) demo_screenshot("game");
+            if (bot_at == 2) { check("Game page: the torch burns", knight.burns); demo_screenshot("game"); }
+            if (bot_at == 4) check("Game page: the slime is gone", knight.slime < 0.1);
             if (bot_at < array_length(bot)) return;
             ended = 1;
         }
         if (ended == 1)
         {
-            if (won && door < 1) return;
             ended = 2;
-            check("Game page: the door is open", won, message);
+            check("Game page: the door is open", won && knight.door > 0.9, message);
+            surface_getpixel(knight.canvas, 5, 5);          // first what the graphics card still has to do
+            var _t0 = get_timer();
+            repeat (5) knight.draw_canvas(knight.wide);
+            surface_getpixel(knight.canvas, 5, 5);
+            demo_log("the dungeon: " + string((get_timer() - _t0) / 5000) + " ms a picture, " + string(knight.wide) + " wide");
             demo_screenshot("game_won");
             demo_next();
             return;
@@ -268,88 +276,114 @@ function GamePage() constructor
         listener = whisper_live_start(global.demo_model, options(_s.rate), method(self, heard));
         _s.start();
     };
+    static remember = function(_t)
+    {
+        array_delete(levels, 0, 1);
+        array_push(levels, listens() ? level : 0);
+    };
+    /// The film: GMWHISPER_SHOW=1 writes 30 pictures a second to the folder show, and when which sound began to show/sounds.txt. While the model
+    /// thinks no picture is made (the page says how long that took)
+    static film = function()
+    {
+        keep = false;
+        if (!whisper_model_is_ready(global.demo_model) || !global.demo_voice_model) return;
+        var _s = bot_sounds[min(bot_at, array_length(bot) - 1)];
+        if (!_s.is_ready() || (listener >= 0 && !_s.playing && whisper_live_is_active(listener))) return;
+        var _t = 1 / 30;
+        knight.update(_t, _s.playing);
+        remember(_t);
+        for (var _i = 0; _i < array_length(knight.heard_sounds); _i++) diary += string(picture) + " " + knight.heard_sounds[_i] + "\n";
+        knight.heard_sounds = [];
+        keep = true;
+        if (_s.playing) { if (_s.feed(listener, _t)) whisper_live_finish(listener); return; }
+        if (!knight.still()) { pause = 0.7; return; }
+        pause -= _t;
+        if (pause > 0) return;
+        if (listener >= 0)
+        {
+            listener = -1;
+            bot_at++;
+            pause = bot_at < array_length(bot) ? 0 : 2.2;
+            return;
+        }
+        if (bot_at >= array_length(bot))
+        {
+            var _f = file_text_open_write("show/sounds.txt");
+            file_text_write_string(_f, diary);
+            file_text_close(_f);
+            keep = false;
+            game_end();
+            return;
+        }
+        listener = whisper_live_start(global.demo_model, options(_s.rate), method(self, heard));
+        said = "";
+        best = -1;
+        scores = [];
+        diary += string(picture + 1) + " " + bot[bot_at] + "\n";
+        _s.start(false);
+    };
     static draw = function(_x, _y, _w, _h)
     {
-        _y = demo_text(_x, _y, _w, message, won ? #4CD07D : c_white);
-        // the cave
-        var _wide = _w > _h, _ch = _wide ? _h - (_y - 92) - 250 : _h * 0.34, _floor = _y + _ch - 24, _u = min(1.4, _ch / 230);
-        draw_set_colour(lit ? #3A2F2A : #1E2129);
-        demo_box(_x, _y, _x + _w, _y + _ch);
-        draw_set_colour(#4A4038);
-        demo_box(_x, _floor, _x + _w, _y + _ch);
-        var _px = [_x + _w * 0.2, _x + _w * 0.5, _x + _w * 0.8];
-        // the torch
-        draw_set_colour(#7A5A3A);
-        demo_box(_px[0] - 70 * _u, _floor - 130 * _u, _px[0] - 62 * _u, _floor - 60 * _u);
-        if (lit)
-        {
-            draw_set_colour(#F58A2C);
-            draw_circle(_px[0] - 66 * _u, _floor - 145 * _u, (20 + 3 * sin(current_time / 70)) * _u, false);
-            draw_set_colour(#FFE08A);
-            draw_circle(_px[0] - 66 * _u, _floor - 140 * _u, 10 * _u, false);
-        }
-        // the door
-        draw_set_colour(#101010);
-        demo_box(_px[2] + 60 * _u, _floor - 150 * _u, _px[2] + 140 * _u, _floor);
-        draw_set_colour(#8A5B34);
-        demo_box(_px[2] + 60 * _u, _floor - 150 * _u * (1 - door * 0.9), _px[2] + 140 * _u, _floor - 150 * _u * 0);
-        if (door > 0)
-        {
-            draw_set_colour(#FFF3C4);
-            demo_box(_px[2] + 60 * _u, _floor - 150 * _u * door, _px[2] + 140 * _u, _floor);
-        }
-        // the slime
-        if (slime > 0)
-        {
-            var _b = sin(current_time / 300) * 5 * _u;
-            draw_set_colour(#57C76B);
-            draw_ellipse(_px[1] + 80 * _u, _floor - 55 * _u - _b, _px[1] + 160 * _u, _floor, false);
-            draw_set_colour(c_black);
-            draw_circle(_px[1] + 108 * _u, _floor - 32 * _u - _b, 5 * _u, false);
-            draw_circle(_px[1] + 130 * _u, _floor - 32 * _u - _b, 5 * _u, false);
-        }
-        // the knight
-        var _kx = lerp(_px[0], _px[2], x_now / 2), _ky = _floor - sin(jump * pi) * 70 * _u;
-        draw_set_colour(#AAB4C8);
-        draw_roundrect_ext(_kx - 22 * _u, _ky - 78 * _u, _kx + 22 * _u, _ky - 22 * _u, 10, 10, false);
-        demo_box(_kx - 16 * _u, _ky - 24 * _u, _kx - 4 * _u, _ky);
-        demo_box(_kx + 4 * _u, _ky - 24 * _u, _kx + 16 * _u, _ky);
-        draw_circle(_kx, _ky - 95 * _u, 20 * _u, false);
-        draw_set_colour(#20242C);
-        demo_box(_kx + (facing > 0 ? 0 : -18) * _u, _ky - 100 * _u, _kx + (facing > 0 ? 18 : 0) * _u, _ky - 93 * _u);
-        draw_set_colour(#E8EDF5);
-        var _a = facing > 0 ? 60 - swing * 110 : 120 + swing * 110, _hx = _kx + facing * 24 * _u, _hy = _ky - 50 * _u;
-        draw_line_width(_hx, _hy, _hx + lengthdir_x(62 * _u, _a), _hy + lengthdir_y(62 * _u, _a), 6 * _u);
-        if (fire > 0)
-        {
-            draw_set_colour(#F58A2C);
-            draw_circle(_hx + facing * (1 - fire) * 70 * _u, _hy - (1 - fire) * 80 * _u, 16 * _u, false);
-        }
-        draw_set_colour(c_white);
-        _y += _ch + 12;
-        // what can be said, and how well each fitted
-        var _side = _wide ? 300 : _w, _on = microphone != undefined && microphone.is_recording();
-        if (demo_button(_x, _y, _side, _wide ? 130 : 110, _on ? "Listening" : "HOLD + SPEAK", _on) && !_on)
+        var _film = global.demo_show, _full_y = _film ? 0 : 82, _wide = global.gui_w > global.gui_h, _on = microphone != undefined && microphone.is_recording();
+        var _low = _wide ? 176 : 420;                   // the panel below
+        knight.draw(0, _full_y, global.gui_w, global.gui_h - _full_y - (_wide ? 0 : _low));
+        draw_set_colour(c_black);
+        draw_set_alpha(0.55);
+        demo_box(0, global.gui_h - _low, global.gui_w, global.gui_h);
+        if (!_film) demo_box(0, _y - 8, global.gui_w, _y + (_wide ? 40 : 76));
+        draw_set_alpha(1);
+        if (!_film) demo_text(_x, _y, _w, message, won ? #4CD07D : c_white);
+        _x = 24;
+        _w = global.gui_w - 48;
+        _y = global.gui_h - _low + 16;
+        // the voice
+        var _side = _wide ? 330 : _w, _talks = listens();
+        if (!_film && demo_button(_x, _y, _side, 62, _on ? "Listening" : "HOLD + SPEAK", _on) && !_on)
         {
             microphone = new WhisperMicrophone(global.demo_model, options(16000), method(self, heard));
             global.microphone = microphone;
             down = microphone.start();
             if (!down) message = microphone.problem;
         }
-        demo_bar(_x, _y + (_wide ? 138 : 118), _side, 14, level, #4CD07D);
-        if (_wide)
+        var _vy = _film ? _y + 46 : _y + 92, _tall = _film ? 44 : 24, _n = array_length(levels);
+        for (var _i = 0; _i < _n; _i++)
         {
-            _x += _side + 24;
-            _w -= _side + 24;
+            var _k = max(1.5, power(levels[_i], 0.6) * _tall * 1.6);
+            draw_set_colour(_talks ? #7FD4FF : #55606F);
+            demo_box(_x + _i * _side / _n, _vy - _k, _x + (_i + 0.55) * _side / _n, _vy + _k);
         }
-        else _y += 142;
-        _y = demo_text(_x, _y, _w, "Heard: " + said, c_ltgray);
-        var _col = (_w - 20) / 2;
+        draw_set_colour(c_white);
+        // what was heard: in a film it is large
+        var _words = _talks ? "..." : (said == "" ? "" : "\"" + string_trim(said) + "\"");
+        if (_film)
+        {
+            draw_set_halign(fa_center);
+            draw_set_colour(c_ltgray);
+            draw_text_transformed(_x + _side / 2, _y + 104, _talks ? "listening" : (said == "" ? "" : "understood in " + string_format(took / 1000, 1, 2) + " s, offline"), 0.8, 0.8, 0);
+            draw_set_halign(fa_left);
+            draw_set_font(fnt_whisper_big);
+            draw_set_colour(best >= 0 ? #7CE8A0 : c_white);
+            draw_text(_x + _side + 40, _y - 8, _words);
+            draw_set_font(fnt_whisper);
+            draw_set_colour(c_white);
+        }
+        else demo_text(_wide ? _x + _side + 40 : _x, _wide ? _y - 4 : _y + 124, _wide ? _w - _side - 40 : _w, "Heard: " + _words, c_ltgray);
+        // what can be said, and how well each fitted
+        var _px = _wide ? _x + _side + 40 : _x, _pw = _wide ? _w - _side - 40 : _w, _per = _wide ? 4 : 2, _top = _wide ? _y + 54 : _y + 176, _step = _wide ? 50 : 54;
         for (var _i = 0; _i < array_length(commands); _i++)
         {
-            var _cx = _x + (_i mod 2) * (_col + 20), _cy = _y + (_i div 2) * 44;
-            if (_i < array_length(scores)) demo_bar(_cx, _cy + 34, _col, 5, scores[_i], #4CD07D);
-            demo_text(_cx, _cy, _col, commands[_i]);
+            var _cw = _pw / _per, _cx = _px + (_i mod _per) * _cw, _cy = _top + (_i div _per) * _step, _good = _i == best && !_talks;
+            draw_set_colour(_good ? #1F7A45 : #252A34);
+            draw_roundrect_ext(_cx, _cy, _cx + _cw - 12, _cy + 42, 14, 14, false);
+            if (_i < array_length(scores) && !_talks) demo_bar(_cx + 12, _cy + 35, _cw - 36, 4, scores[_i], #4CD07D);
+            draw_set_colour(_good ? c_white : #B8C0CE);
+            draw_text_transformed(_cx + 14, _cy + 3, commands[_i], 0.86, 0.86, 0);
+        }
+        draw_set_colour(c_white);
+        if (_film && keep)
+        {
+            screen_save("show/" + string_replace_all(string_format(picture, 4, 0), " ", "0") + ".png");
+            picture++;
         }
     };
     static destroy = function()
@@ -358,6 +392,7 @@ function GamePage() constructor
         if (whisper_live_is_active(listener)) whisper_live_stop(listener);
         for (var _i = 0; _i < array_length(bot_sounds); _i++) bot_sounds[_i].stop();
         global.microphone = undefined;
+        knight.destroy();
     };
 }
 

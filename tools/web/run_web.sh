@@ -8,7 +8,7 @@ WIN_WORK="$(cygpath -w "$WORK")"
 mkdir -p "$WORK"
 if [ -z "${NOBUILD:-}" ]; then   # NOBUILD=1: run the last build again
 echo "== build"
-powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/../GameNetworkingSockets/tools/html5_check/build_html5.ps1")" \
+powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$ROOT/tools/web/build_html5.ps1")" \
     -Project "$(cygpath -w "$ROOT/source/GMWhisper_gml/GMWhisper.yyp")" -Out "$WIN_WORK"
 [ -f "$WORK/out/game.zip" ] || { echo "BUILD FAILED"; grep -iE "error" "$WORK/build.log" | head -20; exit 1; }
 rm -rf "$WORK/site"; mkdir -p "$WORK/site"; (cd "$WORK/site" && unzip -q ../out/game.zip)

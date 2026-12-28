@@ -10,7 +10,7 @@ Speech to text in GameMaker, on the player's own device. GMWhisper runs OpenAI's
 - **The game keeps drawing.** Loading and listening run on their own threads, with progress and cancelling.
 - **Private:** the sound never leaves the device. GMWhisper doesn't record anything by itself: you give it the sound.
 
-![The command game of the demo](docs/pictures/game.png)
+![The knight of the demo does what you say: "turn left", "jump", "cast a fire spell", "open the door"](docs/pictures/knight.jpg)
 
 ## When to use it
 
@@ -86,18 +86,20 @@ to take.
 
 ## Status
 
-Tested on 2026-12-19 and 20 (real phones on 2026-12-22) with GameMaker runtime 2024.14.4.268 and the demo's self-test.
+Tested on 2026-12-19 and 20 (real phones on 2026-12-22) with GameMaker runtime 2024.14.4.268 and the demo's self-test. The knight's dungeon, a
+new page with 2 checks more, came on 2026-12-28 and ran on Windows, macOS (185)
+and HTML5 with one thread (181).
 
 | Platform | Tested on | Checks passed / failed | tiny q5_1: seconds for one second of sound |
 |---|---|---|---|
-| Windows x64 | Windows 10 PC | 183 / 0 | 0.13, 4 threads; 0.05 without the game and the long sentence |
-| macOS, Apple chip | Mac mini M1 | 183 / 0 | 0.06, 4 threads |
+| Windows x64 | Windows 10 PC | 185 / 0 | 0.13, 4 threads; 0.05 without the game and the long sentence |
+| macOS, Apple chip | Mac mini M1 | 185 / 0 | 0.06, 4 threads |
 | Linux x64 | Ubuntu 24.04 in a virtual machine | 183 / 0 | 0.28, 2 threads |
 | Android arm64 | Android 15 emulator on the Mac mini | 183 / 0 | 0.10 to 0.16, 2 threads |
 | iOS | iOS 27 simulator on the Mac mini | 183 / 0 | the simulator says nothing about a phone |
 | iOS, real phone | iPhone 13 | 183 / 0 | 0.12, 3 threads |
 | Android, real phone | Pixel 9 | 183 / 0 | 0.14, 4 threads |
-| HTML5, one thread (any page) | Edge on the Windows PC | 178 / 0 | 0.88 |
+| HTML5, one thread (any page) | Edge on the Windows PC; with the new page on a Windows 11 laptop | 178 / 0; 181 / 0 | 0.88 |
 | HTML5, with threads (page with COOP and COEP headers) | Edge on the Windows PC | 178 / 0 | 0.30, 4 threads |
 
 Other models and what they need: [docs/MODELS.md](docs/MODELS.md).

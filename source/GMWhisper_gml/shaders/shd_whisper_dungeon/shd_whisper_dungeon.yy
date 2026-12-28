@@ -1,0 +1,9 @@
+{
+  "$GMShader":"",
+  "%Name":"shd_whisper_dungeon",
+  "name":"shd_whisper_dungeon",
+  "parent":{"name":"Scripts","path":"folders/Demo/Scripts.yy",},
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}
