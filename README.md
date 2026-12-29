@@ -82,7 +82,7 @@ to take.
 2. Put a model into the included files, and `ggml-silero-v6.2.0.bin` (0.9 MB) when you use a microphone.
 3. HTML5 only: include the four files in `whisper/web` too.
 4. Phones: say why you record. iOS: Game Options, "Microphone usage". Android: the permission `RECORD_AUDIO`.
-5. Credits: "Uses GMWhisper by Kaguva Games" ([LICENSE](LICENSE)), and the text of [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
+5. Credits: "Uses GMWhisper by Kaguva" ([LICENSE](LICENSE)), and the text of [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt).
 
 ## Status
 
@@ -147,5 +147,5 @@ product), and older 32-bit ones run the slower 32-bit library; iOS 15. `whisper_
 
 ## Support
 
-GMWhisper is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMWhisper is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
