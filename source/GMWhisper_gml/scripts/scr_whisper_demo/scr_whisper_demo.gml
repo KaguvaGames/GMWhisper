@@ -55,7 +55,14 @@ function DemoSound(_name) constructor
         buffer_copy(_b, 44, samples * 2, pcm, 0);
         buffer_set_used_size(pcm, samples * 2);
         buffer_delete(_b);
-        sound = audio_create_buffer_sound(pcm, buffer_s16, rate, 0, samples * 2, audio_mono);
+        if (os_browser == browser_not_a_browser) sound = audio_create_buffer_sound(pcm, buffer_s16, rate, 0, samples * 2, audio_mono);
+        else
+        {
+            // 8-bit samples: GameMaker's HTML5 runner (2024.14) plays 16-bit ones moved down and cut off
+            var _small = buffer_create(samples, buffer_fixed, 1);
+            for (var _i = 0; _i < samples; _i++) buffer_write(_small, buffer_u8, 128 + round(buffer_peek(pcm, _i * 2, buffer_s16) / 258.1));
+            sound = audio_create_buffer_sound(_small, buffer_u8, rate, 0, samples, audio_mono);
+        }
     }));
 
     static is_ready = function() { return pcm >= 0; };
